@@ -1,5 +1,5 @@
 lanes:
-  lint: {}
+  lint: {tier: pr}
   # Light: a small crate. The host build skips the ESP toolchain
   # (--no-default-features).
   rust: {}
