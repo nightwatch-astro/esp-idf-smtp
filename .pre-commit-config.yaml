@@ -33,5 +33,6 @@ repos:
         name: cargo fmt
         entry: cargo fmt --all --
         language: system
-        types: [rust]
+        # Rust files, and the files that change how rustfmt formats every one of them.
+        files: '(\.rs|(^|/)\.?rustfmt\.toml|(^|/)rust-toolchain(\.toml)?)$'
         pass_filenames: false

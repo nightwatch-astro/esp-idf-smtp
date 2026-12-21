@@ -1,8 +1,17 @@
-# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
 # The heavy tier (T3). It runs on dispatch, the ci:heavy label, the nightly schedule and the
 # release PR. No suite in this repository is heavy by itself, so the tier is a release check:
-# the host build without the ESP toolchain and a packaging check, and a failure blocks the release.
+# clippy and the host build without the ESP toolchain (warnings denied), a packaging check and a
+# locked check on the declared rust-version (Cargo.toml), and a failure blocks the release.
+#
+# A pull_request run leaves out the fuzz test binary (tests/fuzz_parsers.rs), by binary, not by
+# test name. Nightly and dispatch runs include it. A release PR still certifies it on the exact
+# head: exact-head-fuzz waits for the fuzz-head.yml run on that commit (a push run, outside the
+# pull_request event), and heavy-gate needs that job. A release PR is one whose branch starts
+# release-please-- and whose author is the release App, as the planner reads it.
+# heavy-gate fails unless every heavy job succeeded, so a skipped job fails it too; ci-gate
+# requires the caller's heavy job on a release PR.
 name: heavy
 
 on:
@@ -32,13 +41,27 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
+          components: clippy
 
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
+          cargo-tools: cargo-nextest
+
+      # Clippy runs on pull requests only in ci.yml's rust job; the heavy tier keeps it for the
+      # nightly run and the release PR, so toolchain drift in lints shows up without a pull request.
+      - name: Clippy
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+
+      # tests/fuzz_parsers.rs holds every fuzz harness test. A pull request excludes that test
+      # binary, not test names (a release PR gets it from exact-head-fuzz).
+      - name: Test (host build, no default features, pull request without the fuzz binary)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: cargo nextest run --all-targets --no-default-features -E 'not binary(fuzz_parsers)'
 
       - name: Test (host build, no default features)
-        run: cargo test --all-targets --no-default-features
+        if: ${{ github.event_name != 'pull_request' }}
+        run: cargo nextest run --all-targets --no-default-features
 
       - name: Doc tests
         run: cargo test --doc --no-default-features
@@ -46,10 +69,75 @@ jobs:
       - name: Package
         run: cargo package --no-default-features
 
+      # The MSRV is Cargo.toml's rust-version, checked against the committed Cargo.lock at the exact
+      # head under test (resolved with CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback). Only the
+      # host build is checked: --all-features also builds esp-idf-svc, whose build script needs the
+      # ESP toolchain and fails on a hosted runner.
+      - name: MSRV check (rust-version, locked)
+        run: |
+          msrv=$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[0].rust_version')
+          rustup toolchain install "$msrv" --profile minimal
+          cargo "+$msrv" check --locked --no-default-features --all-targets
+
+  # Certifies the fuzz binary on the exact head of a release PR without running it in the
+  # pull_request event. fuzz-head.yml runs it on the head commit when release-please pushes the
+  # branch. This job waits for that run, so heavy-gate stays pending until it passes, and it fails
+  # when the run fails or never appears. Any other event has nothing to wait for: the queue, a push,
+  # a dispatch and nightly run the fuzz binary themselves.
+  exact-head-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for the fuzz-head run on the PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOT_LOGIN: ${{ vars.RELEASE_APP_BOT_LOGIN }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ] || [ "$HEAD_REPO" != "$REPO" ] || [[ "$HEAD_REF" != release-please--* ]] || [ -z "$BOT_LOGIN" ] || [ "$PR_AUTHOR" != "$BOT_LOGIN" ]; then
+            echo "Not a release PR: nothing to wait for."
+            exit 0
+          fi
+          started=$SECONDS
+          while :; do
+            row=$(gh api "repos/$REPO/actions/workflows/fuzz-head.yml/runs?head_sha=$HEAD_SHA&per_page=30" \
+              --jq '.workflow_runs | sort_by(.created_at) | (last // empty) | "\(.status) \(.conclusion // "-") \(.html_url)"')
+            if [ -n "$row" ]; then
+              read -r status conclusion url <<<"$row"
+              if [ "$status" = completed ]; then
+                if [ "$conclusion" = success ]; then
+                  echo "The fuzz binary passed on $HEAD_SHA: $url"
+                  exit 0
+                fi
+                echo "::error::fuzz-head ended $conclusion on $HEAD_SHA: $url"
+                exit 1
+              fi
+              echo "fuzz-head is $status on $HEAD_SHA: $url"
+            elif [ $((SECONDS - started)) -ge 600 ]; then
+              echo "::error::No fuzz-head run on $HEAD_SHA. Run the fuzz-head workflow on branch $HEAD_REF, then re-run this job."
+              exit 1
+            else
+              echo "No fuzz-head run on $HEAD_SHA yet."
+            fi
+            if [ $((SECONDS - started)) -ge 2700 ]; then
+              echo "::error::fuzz-head did not finish on $HEAD_SHA within 45 minutes."
+              exit 1
+            fi
+            sleep 30
+          done
+
   # A plain job that fails unless every heavy job succeeded, so a skipped heavy job fails it too.
   heavy-gate:
     if: ${{ always() }}
-    needs: [release-verify]
+    needs: [release-verify, exact-head-fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

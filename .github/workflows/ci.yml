@@ -1,4 +1,4 @@
-# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
 #
 # Every job runs on ubuntu-latest. ci-gate is the one check a ruleset should require.
 name: CI
@@ -32,13 +32,16 @@ jobs:
     permissions:
       contents: read
     with:
-      # A release PR from release-please runs the heavy tier. Plan needs the release App's login
-      # and the branch pattern to tell it from any other PR.
+      # A release PR is one the release App opened (bot-login) on a release-please--* branch; it
+      # runs the heavy tier. A release PR that changes only release files still runs lint and the
+      # audit lanes: the heavy tier does not scan dependencies, advisories or secrets.
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
       release-pr-head-ref: "release-please--*"
+      release-pr-lanes: '["lint", "supply-chain", "security", "secrets-scan"]'
 
-  # The crate has no Cargo.lock, so the built-in Rust checks (clippy --locked) cannot run.
-  # fmt and clippy stay in the rust job; this job runs the repository's pre-commit hooks.
+  # The built-in Rust checks would build the default esp-idf feature, which needs the ESP toolchain.
+  # clippy stays in the rust job; this job runs the repository's pre-commit hooks, which include
+  # the cargo fmt hook.
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
@@ -48,11 +51,10 @@ jobs:
     with:
       languages: '["auto", "!rust"]'
 
-  # Stays local: the crate has no Cargo.lock (the shared test.yml runs nextest --locked), and it
-  # builds without the default features, which pull in the ESP toolchain. The ESP toolchain is
-  # never needed here.
+  # Stays local: the crate builds without the default features, which pull in the ESP toolchain,
+  # so the ESP toolchain is never needed here.
   rust:
-    name: fmt · clippy · test
+    name: clippy · test
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
@@ -72,7 +74,7 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          components: rustfmt, clippy
+          components: clippy
 
       # Caches follow sjors-agentic/ci-workflows docs/caching.md: rust-cache on hosted runners.
       # Only trusted runs save.
@@ -81,22 +83,56 @@ jobs:
           install: none
           cargo-tools: cargo-nextest
 
-      - name: Format
-        if: ${{ github.event_name == 'pull_request' }}
-        run: cargo fmt --check
-
+      # Formatting is the lint job's cargo-fmt pre-commit hook (.pre-commit-config.yaml), so this
+      # job does not repeat it. Packaging is the package job's. clippy and nextest build the crate already.
       - name: Clippy
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --no-default-features --all-targets -- -D warnings
 
-      - name: Test
+      # A pull request skips the fuzz harnesses (tests/fuzz_parsers.rs: fixed replay and the
+      # Bolero targets). The merge queue, pushes and dispatch run every test, then the doctests,
+      # which nextest does not run.
+      - name: Test (pull request, without the fuzz harnesses)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: cargo nextest run --profile ci --no-default-features -E 'not binary(fuzz_parsers)'
+
+      - name: Test (full suite)
+        if: ${{ github.event_name != 'pull_request' }}
         run: cargo nextest run --no-default-features
 
-      - name: Check
-        run: cargo check --no-default-features
+      - name: Doc tests
+        if: ${{ github.event_name != 'pull_request' }}
+        run: cargo test --doc --no-default-features
 
-      - name: Verify publishable
-        run: cargo publish --dry-run --no-default-features
+  # Verifies the crate builds from its package, whether or not this version is published (the
+  # merge queue skips the heavy tier, and publish-dry-run.yml skips a published version).
+  package:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      # No incremental artifacts (sccache cannot cache them).
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        with:
+          install: none
+
+      - name: Package
+        run: cargo package --no-default-features
 
   supply-chain:
     needs: plan
@@ -134,6 +170,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).heavy }}
     uses: ./.github/workflows/heavy.yml
     permissions:
+      actions: read
       contents: read
 
   # Only the release App's release-please PR from this repository runs the heavy tier, so a PR
@@ -162,7 +199,7 @@ jobs:
 
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, release-guard, lint, rust, supply-chain, security, secrets-scan, pr-title, heavy]
+    needs: [plan, release-guard, lint, rust, package, supply-chain, security, secrets-scan, pr-title, heavy]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
     with:
