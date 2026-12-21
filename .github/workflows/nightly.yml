@@ -1,7 +1,7 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# Runs the heavy tier every night, unless main has no commit since the last green nightly, and the
-# audits (supply chain, security, secrets) every night.
+# Runs the heavy tier (the unfiltered test suite, doctests and packaging) and the audits (supply
+# chain, security, secrets) every night, whether or not main changed.
 name: nightly
 
 on:
@@ -12,22 +12,13 @@ on:
 permissions: {}
 
 jobs:
-  since:
-    uses: sjors-agentic/ci-workflows/.github/workflows/nightly-since.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
-    permissions:
-      contents: read
-      actions: read
-
   plan:
-    needs: since
-    if: ${{ !cancelled() }}
     uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
     with:
       # Only the heavy lane matters here.
       lanes: '{"lanes":{"heavy":{"tier":"heavy","jobs":1}}}'
-      nightly-changed: ${{ needs.since.outputs.changed }}
 
   heavy:
     needs: plan
