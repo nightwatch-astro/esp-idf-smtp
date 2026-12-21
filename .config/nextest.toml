@@ -1,0 +1,19 @@
+# nextest profiles.
+#   default: local runs. slow-timeout is a ceiling that terminates hung tests, not an assertion on speed.
+#   ci:      pull requests; adds JUnit output (target/nextest/ci/junit.xml).
+#   stress:  nightly only, never on PRs:
+#            cargo nextest run --profile stress --stress-count 50   (or --stress-duration 2m)
+[profile.default]
+slow-timeout = { period = "10s", terminate-after = 3 }
+
+[profile.ci]
+slow-timeout = { period = "10s", terminate-after = 3 }
+
+[profile.ci.junit]
+path = "junit.xml"
+
+[profile.stress]
+slow-timeout = { period = "10s", terminate-after = 3 }
+retries = 0
+fail-fast = false
+test-threads = "num-cpus"
