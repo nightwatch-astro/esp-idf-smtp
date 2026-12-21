@@ -13,7 +13,7 @@ use proptest::test_runner::RngSeed;
 use std::collections::VecDeque;
 
 /// 256 cases from a fixed RNG seed: pull-request runs replay the same inputs every time.
-/// Random exploration belongs to the fuzz tier (`PROPTEST_RNG_SEED`/`cargo bolero`).
+/// Random exploration belongs to the fuzz tier (`cargo bolero`).
 pub fn pinned_proptest_config() -> ProptestConfig {
     ProptestConfig {
         cases: 256,

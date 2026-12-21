@@ -305,7 +305,9 @@ const STARTTLS_CA_PEM: &[u8] = b"-----BEGIN CERTIFICATE-----\nTEST-CA\n-----END 
 fn starttls_transport() -> ScriptedTransport {
     ScriptedTransport::new(&[
         GREETING,
-        "250-smtp.example.com\r\n250 STARTTLS\r\n",
+        // LOGIN is advertised only before the upgrade; a client reusing these capabilities
+        // would send AUTH LOGIN instead of the AUTH PLAIN the second EHLO offers.
+        "250-smtp.example.com\r\n250-AUTH LOGIN\r\n250 STARTTLS\r\n",
         "220 Ready to start TLS\r\n",
         "250-smtp.example.com\r\n250 AUTH PLAIN\r\n",
         "235 OK\r\n",

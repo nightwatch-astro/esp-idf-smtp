@@ -223,14 +223,10 @@ fn check_framed_body(body: &String) {
         .collect();
     assert!(!framed_lines.contains(&"."));
 
-    // Undoing the framing recovers the input with line endings normalized to LF.
+    // Undoing the framing (an SMTP receiver removes one leading dot per line) recovers the input with line endings normalized to LF.
     let decoded: Vec<&str> = framed_lines
         .iter()
-        .map(|line| {
-            line.strip_prefix('.')
-                .filter(|_| line.starts_with(".."))
-                .unwrap_or(line)
-        })
+        .map(|line| line.strip_prefix('.').unwrap_or(line))
         .collect();
     let normalized: Vec<&str> = body
         .split('\n')
@@ -241,6 +237,18 @@ fn check_framed_body(body: &String) {
 
 #[test]
 fn fuzz_formatted_body() {
+    // Random strings rarely start a line with a dot, so the dot cases are pinned.
+    for body in [
+        ".",
+        ".note",
+        "..",
+        "..x",
+        "a\r\n.\r\nb",
+        "a\n.b\n..c\n.",
+        "\r\n",
+    ] {
+        check_framed_body(&body.to_string());
+    }
     replay(check_framed_body);
     bolero::check!()
         .with_type::<String>()
