@@ -1,19 +1,20 @@
 lanes:
   lint: {tier: pr, events: [pull_request]}
   # A small crate. The host build skips the ESP toolchain
-  # (--no-default-features). On a pull request the lane runs only when a crate input changed,
-  # so a docs-only or repository-metadata change skips it. This is one package: any source
-  # change still selects the whole crate. The queue, pushes, nightly and dispatch run it
-  # whatever changed (force below).
+  # (--no-default-features). On a pull request the lane runs when any file changed except the
+  # known non-inputs below, so an unmapped path (build.rs, .cargo/config.toml, Cargo.toml,
+  # fixtures, test data) falls back to the full run. It is one package: any change still selects
+  # the whole crate. The queue, pushes, nightly and dispatch run it whatever changed (force below).
   rust:
     paths:
-      - "src/**"
-      - "tests/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".cargo/**"
-      - ".config/**"
-      - "rust-toolchain*"
+      - "**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - "!.pre-commit-config.yaml"
+      - "!release-please-config.json"
+      - "!.release-please-manifest.json"
+      - "!.github/**"
+      # The workflows and the lane file that drive this lane stay inputs.
       - ".github/ci-lanes.yml"
       - ".github/workflows/ci.yml"
       - ".github/workflows/heavy.yml"
