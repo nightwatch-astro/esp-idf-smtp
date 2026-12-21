@@ -2,8 +2,8 @@
 #
 # The heavy tier (T3). It runs on dispatch, the ci:heavy label, the nightly schedule and the
 # release PR. No suite in this repository is heavy by itself, so the tier is a release check:
-# clippy and the host build without the ESP toolchain (warnings denied), and a packaging check, and
-# a failure blocks the release. A pull request event (a release PR or the ci:heavy label) skips the
+# clippy and the host build without the ESP toolchain (warnings denied), a packaging check and a
+# locked check on the declared rust-version (Cargo.toml), and a failure blocks the release. A pull request event (a release PR or the ci:heavy label) skips the
 # fuzz harnesses (tests/fuzz_parsers.rs); dispatch and the nightly run them, and so does the queue.
 # The caller's heavy job reports release-verify's result, so ci-gate (which requires heavy on a
 # release PR) needs no mirror job here.
@@ -61,3 +61,13 @@ jobs:
 
       - name: Package
         run: cargo package --no-default-features
+
+      # The MSRV is Cargo.toml's rust-version, checked against the committed Cargo.lock at the exact
+      # head under test (resolved with CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback). Only the
+      # host build is checked: --all-features also builds esp-idf-svc, whose build script needs the
+      # ESP toolchain and fails on a hosted runner.
+      - name: MSRV check (rust-version, locked)
+        run: |
+          msrv=$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[0].rust_version')
+          rustup toolchain install "$msrv" --profile minimal
+          cargo "+$msrv" check --locked --no-default-features --all-targets

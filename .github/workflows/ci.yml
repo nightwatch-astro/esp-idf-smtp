@@ -46,7 +46,7 @@ jobs:
       release-pr-head-ref: "release-please--*"
       release-pr-lanes: '["lint", "supply-chain", "security", "secrets-scan"]'
 
-  # The crate has no Cargo.lock, so the built-in Rust checks (clippy --locked) cannot run.
+  # The built-in Rust checks would build the default esp-idf feature, which needs the ESP toolchain.
   # clippy stays in the rust job; this job runs the repository's pre-commit hooks, which include
   # the cargo fmt hook.
   lint:
@@ -58,9 +58,8 @@ jobs:
     with:
       languages: '["auto", "!rust"]'
 
-  # Stays local: the crate has no Cargo.lock (the shared test.yml runs nextest --locked), and it
-  # builds without the default features, which pull in the ESP toolchain. The ESP toolchain is
-  # never needed here.
+  # Stays local: the crate builds without the default features, which pull in the ESP toolchain,
+  # so the ESP toolchain is never needed here.
   rust:
     name: clippy · test
     needs: plan
