@@ -37,7 +37,8 @@ impl SmtpResponse {
                 continue;
             }
 
-            let line_code = line[..3].parse::<u16>().ok()?;
+            // `get` (not indexing): a multibyte char straddling byte 3 is malformed, not a panic.
+            let line_code = line.get(..3)?.parse::<u16>().ok()?;
 
             if code.is_none() {
                 code = Some(line_code);
@@ -47,7 +48,7 @@ impl SmtpResponse {
 
             if line.len() >= 4 {
                 let separator = line.as_bytes()[3];
-                let msg = if line.len() > 4 { &line[4..] } else { "" };
+                let msg = if line.len() > 4 { line.get(4..)? } else { "" };
                 messages.push(msg.to_string());
 
                 if separator == b' ' {
