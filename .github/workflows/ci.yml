@@ -89,8 +89,20 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --no-default-features --all-targets -- -D warnings
 
-      - name: Test
+      # A pull request skips the fuzz harnesses (tests/fuzz_parsers.rs: fixed replay and the
+      # Bolero targets). The merge queue, pushes and dispatch run every test, then the doctests,
+      # which nextest does not run.
+      - name: Test (pull request, without the fuzz harnesses)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: cargo nextest run --profile ci --no-default-features -E 'not binary(fuzz_parsers)'
+
+      - name: Test (full suite)
+        if: ${{ github.event_name != 'pull_request' }}
         run: cargo nextest run --no-default-features
+
+      - name: Doc tests
+        if: ${{ github.event_name != 'pull_request' }}
+        run: cargo test --doc --no-default-features
 
   supply-chain:
     needs: plan
