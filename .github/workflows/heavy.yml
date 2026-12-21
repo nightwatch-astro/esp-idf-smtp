@@ -2,7 +2,9 @@
 #
 # The heavy tier (T3). It runs on dispatch, the ci:heavy label, the nightly schedule and the
 # release PR. No suite in this repository is heavy by itself, so the tier is a release check:
-# the host build without the ESP toolchain and a packaging check, and a failure blocks the release.
+# clippy and the host build without the ESP toolchain (warnings denied), and a packaging check, and
+# a failure blocks the release. A pull request event (a release PR or the ci:heavy label) skips the
+# fuzz harnesses (tests/fuzz_parsers.rs); dispatch and the nightly run them, and so does the queue.
 # The caller's heavy job reports release-verify's result, so ci-gate (which requires heavy on a
 # release PR) needs no mirror job here.
 name: heavy
@@ -34,12 +36,24 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
+          components: clippy
 
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           install: none
 
+      # Clippy runs on pull requests only in ci.yml's rust job; the heavy tier keeps it for the
+      # nightly run and the release PR, so toolchain drift in lints shows up without a pull request.
+      - name: Clippy
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+
+      # Every fuzz harness test is named fuzz_*. --skip still builds tests/fuzz_parsers.rs.
+      - name: Test (host build, no default features, pull request without the fuzz harnesses)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: cargo test --all-targets --no-default-features -- --skip fuzz_
+
       - name: Test (host build, no default features)
+        if: ${{ github.event_name != 'pull_request' }}
         run: cargo test --all-targets --no-default-features
 
       - name: Doc tests
