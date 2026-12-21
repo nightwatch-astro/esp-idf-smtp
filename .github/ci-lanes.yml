@@ -29,6 +29,30 @@ lanes:
       - "!.github/workflows/nightly.yml"
       - "!.github/workflows/publish-dry-run.yml"
       - "!.github/workflows/release.yml"
+  # cargo package --no-default-features: the crate must build from its package. The queue runs it
+  # (force below) and a pull request runs it when a package input changes: the same list as rust,
+  # except that README.md (Cargo.toml readme) and LICENSE ship in the package, so they stay in.
+  # An unknown path (build.rs, Cargo.toml, Cargo.lock, src/**, include or exclude files) runs it.
+  package:
+    paths:
+      - "**"
+      - "!CHANGELOG.md"
+      - "!CLA.md"
+      - "!CONTRIBUTING.md"
+      - "!.github/pull_request_template.md"
+      - "!.pre-commit-config.yaml"
+      - "!release-please-config.json"
+      - "!.release-please-manifest.json"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/release-families.yml"
+      - "!.github/ISSUE_TEMPLATE/bug_report.yml"
+      - "!.github/ISSUE_TEMPLATE/config.yml"
+      - "!.github/ISSUE_TEMPLATE/feature_request.yml"
+      - "!.github/workflows/codeql.yml"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/publish-dry-run.yml"
+      - "!.github/workflows/release.yml"
   # The heavy tier: release verification. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
