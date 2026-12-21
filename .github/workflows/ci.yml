@@ -19,15 +19,22 @@ on:
 
 permissions: {}
 
-# A new push cancels the PR's older run. Runs on main and in the merge queue are never
-# cancelled: the queue drops runs it no longer needs.
+# Only new commits (opened, synchronize, reopened) cancel the PR's older run, so an edit, a label or
+# ready_for_review never kills a code run that is still valid; it waits for it instead. A body edit
+# or a label other than ci:heavy changes nothing CI checks, so its run skips every job (the `if` on
+# plan and ci-gate) in a group of its own: it starts no second code run, cancels nothing, and the
+# head's ci-gate verdict stays the one from the real run. A title or base edit, ready_for_review and
+# the ci:heavy label still run in full, because ci-gate must see them. Runs on main and in the merge
+# queue are never cancelled: the queue drops runs it no longer needs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}${{ (github.event_name == 'pull_request' && ((github.event.action == 'edited' && !github.event.changes.title && !github.event.changes.base) || (github.event.action == 'labeled' && github.event.label.name != 'ci:heavy'))) && '-skipped' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && contains(fromJSON('["opened", "synchronize", "reopened"]'), github.event.action) }}
 
 jobs:
-  # Decides which lanes run. The lanes are in .github/ci-lanes.yml.
+  # Decides which lanes run. The lanes are in .github/ci-lanes.yml. Skipped, with every job after
+  # it, on a body edit or a label other than ci:heavy (see concurrency above).
   plan:
+    if: ${{ !(github.event_name == 'pull_request' && ((github.event.action == 'edited' && !github.event.changes.title && !github.event.changes.base) || (github.event.action == 'labeled' && github.event.label.name != 'ci:heavy'))) }}
     uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
@@ -167,7 +174,7 @@ jobs:
           exit 1
 
   ci-gate:
-    if: ${{ always() }}
+    if: ${{ always() && !(github.event_name == 'pull_request' && ((github.event.action == 'edited' && !github.event.changes.title && !github.event.changes.base) || (github.event.action == 'labeled' && github.event.label.name != 'ci:heavy'))) }}
     needs: [plan, release-guard, lint, rust, supply-chain, security, secrets-scan, pr-title, heavy]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
