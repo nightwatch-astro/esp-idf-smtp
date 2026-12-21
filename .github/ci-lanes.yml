@@ -1,23 +1,34 @@
 lanes:
   lint: {tier: pr, events: [pull_request]}
-  # A small crate. The host build skips the ESP toolchain
-  # (--no-default-features). On a pull request the lane runs when any file changed except the
-  # known non-inputs below, so an unmapped path (build.rs, .cargo/config.toml, Cargo.toml,
-  # fixtures, test data) falls back to the full run. It is one package: any change still selects
-  # the whole crate. The queue, pushes, nightly and dispatch run it whatever changed (force below).
+  # A small crate. The host build skips the ESP toolchain (--no-default-features). On a pull
+  # request the lane runs when any file changed except the named non-input files below (exact names:
+  # no source is read from them, and no directory or extension glob hides a file the crate might
+  # one day include). An unknown path (build.rs, .cargo/config.toml, Cargo.toml, fixtures, test
+  # data) and both sides of a rename fall back to the full run. It is one package: any change still
+  # selects the whole crate. The queue, pushes, nightly and dispatch run it whatever changed
+  # (force below).
   rust:
     paths:
       - "**"
-      - "!**/*.md"
+      - "!README.md"
+      - "!CHANGELOG.md"
+      - "!CLA.md"
+      - "!CONTRIBUTING.md"
+      - "!.github/pull_request_template.md"
       - "!LICENSE"
       - "!.pre-commit-config.yaml"
       - "!release-please-config.json"
       - "!.release-please-manifest.json"
-      - "!.github/**"
-      # The workflows and the lane file that drive this lane stay inputs.
-      - ".github/ci-lanes.yml"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/heavy.yml"
+      - "!.github/CODEOWNERS"
+      - "!.github/renovate.json5"
+      - "!.github/release-families.yml"
+      - "!.github/ISSUE_TEMPLATE/bug_report.yml"
+      - "!.github/ISSUE_TEMPLATE/config.yml"
+      - "!.github/ISSUE_TEMPLATE/feature_request.yml"
+      - "!.github/workflows/codeql.yml"
+      - "!.github/workflows/nightly.yml"
+      - "!.github/workflows/publish-dry-run.yml"
+      - "!.github/workflows/release.yml"
   # The heavy tier: release verification. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
