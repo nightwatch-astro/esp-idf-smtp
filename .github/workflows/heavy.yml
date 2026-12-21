@@ -3,6 +3,8 @@
 # The heavy tier (T3). It runs on dispatch, the ci:heavy label, the nightly schedule and the
 # release PR. No suite in this repository is heavy by itself, so the tier is a release check:
 # the host build without the ESP toolchain and a packaging check, and a failure blocks the release.
+# The caller's heavy job reports release-verify's result, so ci-gate (which requires heavy on a
+# release PR) needs no mirror job here.
 name: heavy
 
 on:
@@ -45,15 +47,3 @@ jobs:
 
       - name: Package
         run: cargo package --no-default-features
-
-  # A plain job that fails unless every heavy job succeeded, so a skipped heavy job fails it too.
-  heavy-gate:
-    if: ${{ always() }}
-    needs: [release-verify]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'to_entries | all(.value.result == "success")' <<<"$NEEDS"
