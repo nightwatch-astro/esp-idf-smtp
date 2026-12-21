@@ -1,0 +1,15 @@
+# cargo-mutants configuration (report-only; not a CI gate).
+# Run host-side with the ESP toolchain feature off, as CI does:
+#   cargo mutants --no-default-features --file src/protocol.rs
+# The `esp-idf` feature (src/esp_transport.rs, src/client.rs) needs the ESP toolchain and hardware,
+# so it is never built here and has no mutants.
+exclude_globs = ["tests/**", "examples/**", "benches/**"]
+exclude_re = [
+    "impl Display for",
+    "impl fmt::Display for",
+    "impl std::fmt::Display for",
+    "impl Debug for",
+    "impl fmt::Debug for",
+    "impl std::fmt::Debug for",
+    "::fmt",
+]
