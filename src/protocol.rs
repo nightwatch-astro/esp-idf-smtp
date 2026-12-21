@@ -324,27 +324,84 @@ fn auth_login<T: SmtpTransport>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
-    #[test]
-    fn test_ehlo_capabilities_parse_auth() {
-        let resp = SmtpResponse {
+    fn caps_of(message: &str) -> EhloCapabilities {
+        EhloCapabilities::parse(&SmtpResponse {
             code: 250,
-            message: "smtp.example.com\nSIZE 35882577\nAUTH LOGIN PLAIN\nSTARTTLS".into(),
-        };
-        let caps = EhloCapabilities::parse(&resp);
-        assert_eq!(caps.auth_methods, vec!["LOGIN", "PLAIN"]);
-        assert!(caps.starttls);
-        assert_eq!(caps.max_size, 35_882_577);
+            message: message.into(),
+        })
     }
 
     #[test]
-    fn test_ehlo_capabilities_parse_no_auth() {
-        let resp = SmtpResponse {
-            code: 250,
-            message: "smtp.example.com\nSIZE 1000".into(),
-        };
-        let caps = EhloCapabilities::parse(&resp);
+    fn ehlo_capabilities_known_answers() {
+        let caps = caps_of("smtp.example.com\nSIZE 35882577\nAUTH LOGIN PLAIN\nSTARTTLS");
+        assert_eq!(caps.auth_methods, vec!["LOGIN", "PLAIN"]);
+        assert!(caps.starttls);
+        assert_eq!(caps.max_size, 35_882_577);
+
+        let caps = caps_of("smtp.example.com\nSIZE 1000");
         assert_eq!(caps.auth_methods.len(), 0);
         assert!(!caps.starttls);
+        assert_eq!(caps.max_size, 1000);
+
+        // Keywords are case-insensitive; an unparsable SIZE means "not advertised".
+        let caps = caps_of("host\nauth plain\nstarttls\nsize abc");
+        assert_eq!(caps.auth_methods, vec!["PLAIN"]);
+        assert!(caps.starttls);
+        assert_eq!(caps.max_size, 0);
+    }
+
+    /// Capability lines other than STARTTLS/AUTH/SIZE are ignored.
+    const NOISE: [&str; 4] = ["PIPELINING", "8BITMIME", "ENHANCEDSTATUSCODES", "SMTPUTF8"];
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        /// Rendering capabilities as EHLO lines (any order, either case, plus noise) and
+        /// parsing them back recovers what was advertised.
+        #[test]
+        fn ehlo_parse_recovers_advertised_capabilities(
+            methods in prop::collection::vec("[A-Z0-9_-]{1,8}", 0..4),
+            starttls in any::<bool>(),
+            size in prop::option::of(1usize..10_000_000_000),
+            noise in prop::collection::vec(0..NOISE.len(), 0..3),
+            lowercase in any::<bool>(),
+            rotate in 0usize..8,
+        ) {
+            let mut lines = vec!["mail.example.com".to_string()];
+            lines.extend(noise.iter().map(|&i| NOISE[i].to_string()));
+            if starttls {
+                lines.push("STARTTLS".into());
+            }
+            if !methods.is_empty() {
+                lines.push(format!("AUTH {}", methods.join(" ")));
+            }
+            if let Some(size) = size {
+                lines.push(format!("SIZE {size}"));
+            }
+            let skip_host = lines.split_off(1);
+            let mut keyword_lines = skip_host;
+            let len = keyword_lines.len();
+            if len > 0 {
+                keyword_lines.rotate_left(rotate % len);
+            }
+            if lowercase {
+                keyword_lines = keyword_lines.iter().map(|l| l.to_lowercase()).collect();
+            }
+            lines.extend(keyword_lines);
+
+            let caps = caps_of(&lines.join("\n"));
+
+            prop_assert_eq!(caps.auth_methods, methods);
+            prop_assert_eq!(caps.starttls, starttls);
+            prop_assert_eq!(caps.max_size, size.unwrap_or(0));
+        }
+
+        /// Server-controlled text never panics the capability parser.
+        #[test]
+        fn ehlo_parse_never_panics(text in "\\PC{0,60}") {
+            let _ = caps_of(&text);
+        }
     }
 }
