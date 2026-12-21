@@ -39,10 +39,12 @@ jobs:
     permissions:
       contents: read
     with:
-      # A release PR from release-please runs the heavy tier. Plan needs the release App's login
-      # and the branch pattern to tell it from any other PR.
+      # A release PR is one the release App opened (bot-login) on a release-please--* branch; it
+      # runs the heavy tier. A release PR that changes only release files still runs lint and the
+      # audit lanes: the heavy tier does not scan dependencies, advisories or secrets.
       bot-login: ${{ vars.RELEASE_APP_BOT_LOGIN }}
       release-pr-head-ref: "release-please--*"
+      release-pr-lanes: '["lint", "supply-chain", "security", "secrets-scan"]'
 
   # The crate has no Cargo.lock, so the built-in Rust checks (clippy --locked) cannot run.
   # clippy stays in the rust job; this job runs the repository's pre-commit hooks, which include
