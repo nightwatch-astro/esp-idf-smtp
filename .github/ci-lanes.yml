@@ -1,8 +1,22 @@
 lanes:
   lint: {tier: pr, events: [pull_request]}
   # A small crate. The host build skips the ESP toolchain
-  # (--no-default-features).
-  rust: {}
+  # (--no-default-features). On a pull request the lane runs only when a crate input changed,
+  # so a docs-only or repository-metadata change skips it. This is one package: any source
+  # change still selects the whole crate. The queue, pushes, nightly and dispatch run it
+  # whatever changed (force below).
+  rust:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/**"
+      - ".config/**"
+      - "rust-toolchain*"
+      - ".github/ci-lanes.yml"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/heavy.yml"
   # The heavy tier: release verification. No paths: a heavy lane takes none.
   heavy:
     tier: heavy
@@ -15,3 +29,11 @@ lanes:
   secrets-scan: {}
   pr-title:
     events: [pull_request]
+
+# Setting force replaces the default (push, schedule, workflow_dispatch: all), so those stay listed.
+# merge_group runs every lane: the queue runs the full suite.
+force:
+  push: all
+  schedule: all
+  workflow_dispatch: all
+  merge_group: all
