@@ -38,7 +38,8 @@ jobs:
       release-pr-head-ref: "release-please--*"
 
   # The crate has no Cargo.lock, so the built-in Rust checks (clippy --locked) cannot run.
-  # fmt and clippy stay in the rust job; this job runs the repository's pre-commit hooks.
+  # clippy stays in the rust job; this job runs the repository's pre-commit hooks, which include
+  # the cargo fmt hook.
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
@@ -52,7 +53,7 @@ jobs:
   # builds without the default features, which pull in the ESP toolchain. The ESP toolchain is
   # never needed here.
   rust:
-    name: fmt · clippy · test
+    name: clippy · test
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
@@ -72,7 +73,7 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          components: rustfmt, clippy
+          components: clippy
 
       # Caches follow sjors-agentic/ci-workflows docs/caching.md: rust-cache on hosted runners.
       # Only trusted runs save.
@@ -81,22 +82,15 @@ jobs:
           install: none
           cargo-tools: cargo-nextest
 
-      - name: Format
-        if: ${{ github.event_name == 'pull_request' }}
-        run: cargo fmt --check
-
+      # Formatting is the lint job's cargo-fmt pre-commit hook (.pre-commit-config.yaml), so this
+      # job does not repeat it. Packaging is verified by heavy.yml (cargo package) and by
+      # publish-dry-run.yml on release-path changes. clippy and nextest build the crate already.
       - name: Clippy
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --no-default-features --all-targets -- -D warnings
 
       - name: Test
         run: cargo nextest run --no-default-features
-
-      - name: Check
-        run: cargo check --no-default-features
-
-      - name: Verify publishable
-        run: cargo publish --dry-run --no-default-features
 
   supply-chain:
     needs: plan
