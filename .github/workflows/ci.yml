@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides which lanes run and where. The lanes are in .github/ci-lanes.yml.
+  # Decides which lanes run. The lanes are in .github/ci-lanes.yml.
   plan:
     uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
