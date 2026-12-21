@@ -3,6 +3,8 @@
                                // License, v. 2.0. If a copy of the MPL was not distributed with this
                                // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+mod common;
+
 use esp_idf_smtp::{Address, Email, SmtpError};
 use proptest::prelude::*;
 
@@ -190,7 +192,7 @@ fn formatted_body_table() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(common::pinned_proptest_config())]
 
     /// The body is a payload, not protocol: whatever it contains, the framed text
     /// ends in CRLF, contains no bare LF, and never carries the lone `.` line

@@ -25,7 +25,7 @@ esp-idf-svc = { version = "0.54", default-features = false, optional = true }
 
 [dev-dependencies]
 # Property tests for the response parser, EHLO parser and body framing.
-proptest = "1"
+proptest = "1.7"
 # Fuzz harnesses (`tests/fuzz_parsers.rs`): bounded replay under `cargo test`,
 # open-ended under `cargo bolero test`.
 bolero = "0.13"

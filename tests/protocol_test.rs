@@ -300,9 +300,10 @@ fn unsupported_auth_methods_are_reported() {
 
 // --- STARTTLS ---
 
-#[test]
-fn starttls_upgrades_then_repeats_ehlo_and_uses_new_capabilities() {
-    let mut transport = ScriptedTransport::new(&[
+const STARTTLS_CA_PEM: &[u8] = b"-----BEGIN CERTIFICATE-----\nTEST-CA\n-----END CERTIFICATE-----\n";
+
+fn starttls_transport() -> ScriptedTransport {
+    ScriptedTransport::new(&[
         GREETING,
         "250-smtp.example.com\r\n250 STARTTLS\r\n",
         "220 Ready to start TLS\r\n",
@@ -313,11 +314,19 @@ fn starttls_upgrades_then_repeats_ehlo_and_uses_new_capabilities() {
         "354 Start mail input\r\n",
         "250 OK: queued\r\n",
         BYE,
-    ]);
-    let config = SmtpConfig::new("smtp.example.com", 587)
+    ])
+}
+
+fn starttls_config() -> SmtpConfig {
+    SmtpConfig::new("smtp.example.com", 587)
         .tls_mode(TlsMode::StartTls)
         .credentials("user", "pass")
-        .skip_cert_verification();
+}
+
+#[test]
+fn starttls_upgrades_then_repeats_ehlo_and_uses_new_capabilities() {
+    let mut transport = starttls_transport();
+    let config = starttls_config().ca_cert_pem(STARTTLS_CA_PEM);
 
     send_email(&mut transport, &config, &simple_email()).unwrap();
 
@@ -333,22 +342,40 @@ fn starttls_upgrades_then_repeats_ehlo_and_uses_new_capabilities() {
             envelope_and_data()
         )
     );
-    // The handshake gets the configured host (SNI) and verification mode.
+    // The handshake gets the configured host (SNI) and the configured custom CA bytes.
     assert_eq!(transport.tls_upgrades.len(), 1);
     assert_eq!(transport.tls_upgrades[0].0, "smtp.example.com");
-    assert!(matches!(transport.tls_upgrades[0].1, TlsVerify::SkipVerify));
+    match &transport.tls_upgrades[0].1 {
+        TlsVerify::CustomCa(pem) => assert_eq!(pem.as_slice(), STARTTLS_CA_PEM),
+        other => panic!("expected CustomCa, got {other:?}"),
+    }
+}
+
+#[test]
+fn starttls_handshake_receives_each_verify_mode() {
+    let mut skip = starttls_transport();
+    send_email(
+        &mut skip,
+        &starttls_config().skip_cert_verification(),
+        &simple_email(),
+    )
+    .unwrap();
+    assert!(matches!(skip.tls_upgrades[0].1, TlsVerify::SkipVerify));
+
+    let mut verify = starttls_transport();
+    send_email(&mut verify, &starttls_config(), &simple_email()).unwrap();
+    assert!(matches!(verify.tls_upgrades[0].1, TlsVerify::Verify));
 }
 
 #[test]
 fn starttls_requires_server_support() {
     let mut transport = ScriptedTransport::new(&[GREETING, "250 smtp.example.com\r\n", BYE]);
-    let config = SmtpConfig::new("smtp.example.com", 587).tls_mode(TlsMode::StartTls);
 
-    let result = send_email(&mut transport, &config, &simple_email());
+    let result = send_email(&mut transport, &starttls_config(), &simple_email());
 
     assert!(matches!(result, Err(SmtpError::Tls { .. })));
     assert!(transport.tls_upgrades.is_empty());
-    // Credentials are never sent over the unencrypted link.
+    // Credentials are configured but never sent over the unencrypted link.
     assert!(!transport.wire().contains("AUTH"));
 }
 

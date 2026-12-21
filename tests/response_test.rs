@@ -3,6 +3,8 @@
                                // License, v. 2.0. If a copy of the MPL was not distributed with this
                                // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+mod common;
+
 use esp_idf_smtp::SmtpResponse;
 use proptest::prelude::*;
 use std::fmt::Write as _;
@@ -38,7 +40,7 @@ fn parse_table() {
         // Malformed: non-numeric code, mixed codes, invalid UTF-8.
         (b"abc bad response\r\n", None),
         (b"250-first\r\n251 second\r\n", None),
-        (b"250 caf\xe9\r\n", None),
+        (b"250 ab\xe9\r\n", None),
         // Past bug: a multibyte char straddling byte 3 or 4 panicked on a str slice.
         (" \u{c55}".as_bytes(), None),
         ("250\u{e9} x\r\n".as_bytes(), None),
@@ -97,7 +99,7 @@ fn reply_lines() -> impl Strategy<Value = Vec<String>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(common::pinned_proptest_config())]
 
     /// `parse(render(x)) == x` for every 3-digit code and any multiline body.
     #[test]
@@ -107,9 +109,10 @@ proptest! {
         prop_assert_eq!(resp.message, lines.join("\n"));
     }
 
-    /// Anything after the final line is ignored.
+    /// Valid UTF-8 text after the final line is ignored. (Invalid bytes anywhere in the buffer
+    /// make `parse` return `None`: it validates the whole buffer first. See `parse_table`.)
     #[test]
-    fn parse_ignores_bytes_after_final_line(
+    fn parse_ignores_valid_text_after_final_line(
         code in 0u16..1000,
         lines in reply_lines(),
         tail in "\\PC{0,20}",
