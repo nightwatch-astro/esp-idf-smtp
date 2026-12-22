@@ -51,3 +51,5 @@ pub use transport::SmtpTransport;
 
 #[cfg(feature = "esp-idf")]
 pub use client::SmtpClient;
+
+// scratch: source-only change, do not merge
