@@ -52,13 +52,15 @@ jobs:
       languages: '["auto", "!rust"]'
 
   # Stays local: the crate builds without the default features, which pull in the ESP toolchain,
-  # so the ESP toolchain is never needed here.
+  # so the ESP toolchain is never needed here. The job also holds the packaging check and the
+  # publish dry run of release.yml as steps: one runner and one toolchain instead of three jobs.
+  # Each step fails the job, and so ci-gate, as its job did.
   rust:
     name: clippy · test
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -83,8 +85,35 @@ jobs:
           install: none
           cargo-tools: cargo-nextest
 
+      # The publish dry run rehearses .github/workflows/release.yml on a pull request. It publishes
+      # nothing and holds no id-token. On a release PR the version is new, so cargo packages and
+      # verifies the crate. On another PR crates.io already has the version, so the plan skips it
+      # with a notice and the guard, channel and plan steps still run. The job stays on
+      # ubuntu-latest: publish-crates refuses any other runner. It runs before any step writes
+      # into the work tree, because cargo publish refuses a dirty one.
+      - name: The tag a release of this version gets
+        id: tag
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '."."' .release-please-manifest.json)
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+      - name: Publish dry run (release.yml)
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: sjors-agentic/ci-workflows/actions/publish-crates@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
+        with:
+          tag: ${{ steps.tag.outputs.tag }}
+          environment: release
+          dry-run: "true"
+          no-verify: "true"
+
+      # The crate must build from its package, whether or not this version is published (the
+      # merge queue skips the heavy tier, and the dry run above skips a published version).
+      - name: Package
+        run: cargo package --no-default-features
+
       # Formatting is the lint job's cargo-fmt pre-commit hook (.pre-commit-config.yaml), so this
-      # job does not repeat it. Packaging is the package job's. clippy and nextest build the crate already.
+      # job does not repeat it. clippy and nextest build the crate already.
       - name: Clippy
         if: ${{ github.event_name == 'pull_request' }}
         run: cargo clippy --no-default-features --all-targets -- -D warnings
@@ -103,36 +132,6 @@ jobs:
       - name: Doc tests
         if: ${{ github.event_name != 'pull_request' }}
         run: cargo test --doc --no-default-features
-
-  # Verifies the crate builds from its package, whether or not this version is published (the
-  # merge queue skips the heavy tier, and publish-dry-run.yml skips a published version).
-  package:
-    needs: plan
-    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).package }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      CARGO_TERM_COLOR: always
-      # No incremental artifacts (sccache cannot cache them).
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
-        with:
-          install: none
-
-      - name: Package
-        run: cargo package --no-default-features
 
   supply-chain:
     needs: plan
@@ -199,7 +198,7 @@ jobs:
 
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, release-guard, lint, rust, package, supply-chain, security, secrets-scan, pr-title, heavy]
+    needs: [plan, release-guard, lint, rust, supply-chain, security, secrets-scan, pr-title, heavy]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@9f86604649a5cad272cb04a3dac973af9d42e1a5 # v3.1.0
     permissions: {}
     with:
