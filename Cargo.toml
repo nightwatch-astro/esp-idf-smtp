@@ -9,7 +9,7 @@ repository = "https://github.com/nightwatch-astro/esp-idf-smtp"
 documentation = "https://docs.rs/esp-idf-smtp"
 keywords = ["esp-idf", "esp32", "smtp", "email", "embedded"]
 categories = ["embedded", "email"]
-readme = "README.md"
+readme = "MISSING.md"
 
 [features]
 default = ["esp-idf"]
