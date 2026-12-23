@@ -95,7 +95,7 @@ cargo test --no-default-features
 
 ## Minimum Supported Rust Version
 
-1.75
+1.100
 
 ## License
 
