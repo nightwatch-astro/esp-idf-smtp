@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0](https://github.com/nightwatch-astro/esp-idf-smtp/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* require Rust 1.100 ([#64](https://github.com/nightwatch-astro/esp-idf-smtp/issues/64)) ([dcb0b92](https://github.com/nightwatch-astro/esp-idf-smtp/commit/dcb0b9279a9d891b028cb24b0d21e5321ffb379d))
+
+
+### Bug Fixes
+
+* **deps:** update rust crate esp-idf-svc to 0.54 ([#43](https://github.com/nightwatch-astro/esp-idf-smtp/issues/43)) ([c229acf](https://github.com/nightwatch-astro/esp-idf-smtp/commit/c229acf5dc7fd4dc5d2991deae484b5d1a884b56))
+* **package:** ship only crate sources (Cargo include allowlist) ([#69](https://github.com/nightwatch-astro/esp-idf-smtp/issues/69)) ([ca91fdd](https://github.com/nightwatch-astro/esp-idf-smtp/commit/ca91fdda9de839a650ceb110ab4a1e37709f4d51))
+
 ## [Unreleased]
 
 ## [0.4.0](https://github.com/nightwatch-astro/esp-idf-smtp/compare/v0.3.1...v0.4.0) - 2026-07-14
