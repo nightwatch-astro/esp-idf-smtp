@@ -28,7 +28,7 @@ concurrency:
 jobs:
   # Decides which lanes run. The lanes are in .github/ci-lanes.yml.
   plan:
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
     permissions:
       contents: read
     with:
@@ -47,7 +47,7 @@ jobs:
   lint:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
     permissions:
       contents: read
     with:
@@ -86,7 +86,7 @@ jobs:
 
       # Caches follow sjors-agentic/ci-workflows docs/caching.md: rust-cache on hosted runners.
       # Only trusted runs save.
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
         with:
           install: none
           cargo-tools: cargo-nextest
@@ -120,7 +120,7 @@ jobs:
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
       - name: Publish dry run (release.yml)
         if: ${{ github.event_name == 'pull_request' && steps.release-path.outputs.changed == 'true' }}
-        uses: sjors-agentic/ci-workflows/actions/publish-crates@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+        uses: sjors-agentic/ci-workflows/actions/publish-crates@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
         with:
           tag: ${{ steps.tag.outputs.tag }}
           environment: release
@@ -160,7 +160,7 @@ jobs:
   static-checks:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['static-checks'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/static-checks.yml@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/static-checks.yml@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
     with:
       package-contents: block
     permissions:
@@ -170,7 +170,7 @@ jobs:
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
     permissions: {}
 
   # The heavy tier (docs/test-tiers.md). It runs on dispatch, the ci:heavy label and a release
@@ -211,7 +211,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [plan, release-guard, lint, rust, static-checks, pr-title, heavy]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@bf029d5ca3af2b2e0dd1c2a54af19fcd371dbef4 # v3.9.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@4ccdc9afefeb4928fd25af620fa42bf3f47bcd60 # v3.10.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
