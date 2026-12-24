@@ -1,6 +1,6 @@
 [package]
 name = "esp-idf-smtp"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.100"
 description = "Lightweight SMTP client over esp_tls for esp-idf-svc in Rust"
